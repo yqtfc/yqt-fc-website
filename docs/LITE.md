@@ -1,32 +1,32 @@
-# 新版与精简版的发布
+# 官网内容同步
 
-| 地址 | 源码 | 发布范围 |
-| --- | --- | --- |
-| [新版](https://yqtfc.com/) | [yqtfc/yqt-fc-website](https://github.com/yqtfc/yqt-fc-website) | main 通过验证后上传到 OSS 根目录，构建产物不得包含 lite 目录 |
-| [精简版](https://yqtfc.com/lite/) | [yqtfc/yqtfc.github.io](https://github.com/yqtfc/yqtfc.github.io) | VuePress 的 base 和 OSS 的目标目录都须为 /lite/ |
+在[精简版仓库](https://github.com/yqtfc/yqtfc.github.io)先同步 main，再正常编辑 Markdown、提交并推送。发布由 GitHub Actions 完成，无定时检查。此前的 lite.patch 已合入精简版，无需再应用。
 
-## 王队首次更新前
+1. [精简版 deploy](https://github.com/yqtfc/yqtfc.github.io/actions/workflows/deploy.yml) 构建、验证导航并仅上传到 OSS 的 lite/ 目录。只有本仓库 main 推送且发布成功才运行 notify-main。PR 只验证。
+2. 独立任务将该次提交的完整 SHA 发给[新版 deploy-oss](https://github.com/yqtfc/yqt-fc-website/actions/workflows/deploy-oss.yml)。通知成功只表示 GitHub 已接收请求，发布结果看新版记录。
+3. 新版读取精简版公开 main 历史，检查通知是否仍为分支最新提交。与 scripts/lite-source.txt 记录的来源比较，保留新版独立字段。没有映射变更时不提交、不上传。
+4. 有变化时先执行 npm run verify，打包后用新版自己的 GITHUB_TOKEN 将已验证的内容与来源提交一起写入 main。发布任务上传同一份构建产物到 OSS 根目录，检查产物不含 lite/。不删除 OSS 对象，不操作 CDN。
 
-精简版仓库在 `20516f1` 时仍把文件上传到 OSS 根目录。**下一次推送前请先把补丁与工作流修改一起提交**，避免覆盖新版首页。精简版仓库的维护者可在本地仓库根目录应用[补丁](lite.patch)。先保存本地修改，再执行以下命令。
+## 同步范围
+
+| 精简版资料 | 新版处理 |
+| --- | --- |
+| docs/schedule.md | 比赛按日期、时间和对阵匹配，补录结果时保留编号和独立视频。德比只记录比分。同步资料日期、首个积分榜和队内射手榜。 |
+| docs/members.md | 按姓名匹配，沿用独立 ID 和首页推荐。更新英文名、号码、照片、个人主页和名单顺序。 |
+| docs/manage-team.md | 教练、管理团队、理事和历任教练。保留新版已有的介绍措辞，支持增补履历。 |
+| 以上资料引用的人物照片 | 读取 docs/images/members 和 docs/images/coachs 下的 JPG、PNG、WebP，最大 10 MiB。 |
+
+新版独立文案、训练计划、财务等未映射内容仍单独维护。财务文件变化会提示核对。多人复用编号、人员消失、比赛移除或改期、换季、同字段冲突及表格无法识别时先人工确认。处理冲突可在本地干净副本执行以下命令复现，脚本会写入当前工作目录。
 
 ```sh
-git apply --check /path/to/lite.patch
-git apply /path/to/lite.patch
-npm ci --ignore-scripts
-npm run docs:build
-git add .github/workflows/deploy.yml docs/.vuepress/config.js docs/.vuepress/styles/palette.styl docs/.vuepress/theme docs/README.md docs/en/README.md
-git diff --cached
+node scripts/sync-lite.mjs ../yqtfc.github.io "$(git -C ../yqtfc.github.io rev-parse HEAD)"
+git status --short
+npm run verify
 ```
 
-检查补丁后按正常流程提交到精简版 main。补丁保留默认 VuePress 导航和本地 Markdown 工作方式，修复子目录链接，添加返回新版的按钮，限制推送目标为 `oss://yiqiti-website/lite/`，取消 PR 发布。
+## 重试
 
-过渡期间，球队 fork 的 [deploy-oss](https://github.com/yqtfc/yqt-fc-website/actions/workflows/deploy-oss.yml) 可在 main 手动选择 lite，用已核对的精简版提交和同一份补丁单独发布。精简版源码变化后会停止。精简版仓库自行发布后可移除该临时入口。两个发布任务都使用非删除式上传。
-
-## 建议的内容同步流程（尚未启用）
-
-1. 王队仍在精简版仓库修改 Markdown 并推送。精简版发布成功后，通知新版仓库检查该提交。若不希望配置跨仓库凭据，可由新版定时读取公开仓库的最新成功发布记录。
-2. 新版只读取指定提交中允许同步的 Markdown 和图片。按上次成功同步的提交比较，生成结构化内容并保留本站独立编辑的字段。[字段映射](../README.md#同步精简版的内容)列出具体约定。
-3. 第一阶段自动更新同一个待审核 PR，附上原始差异、场次、人数和冲突项。比赛按日期、时间和对阵匹配，内部德比不计球队胜负。遇到重名、编号复用、成员消失、财务变化或无法解析的表格时，列出冲突并等待确认。
-4. 在 PR 内跑内容校验、测试和构建。合并时一并更新来源提交，随后由 main 发布新版。重复通知同一提交不再产生变更，失败保留上次成功记录。
-
-同步任务只需读取精简版、写入新版分支并创建 PR。OSS 密钥只交给发布任务，不把密钥放入 Markdown、同步脚本或 PR。上线验证要检查两边首页、精简版赛程直达、手机菜单和返回新版按钮。
+- 通知未送达时检查精简版仓库的 YQT_SYNC_TOKEN。令牌仅授权新版仓库 Actions 读写，到期前在精简版 Actions Secrets 中更新。仅重跑最新发布失败的通知任务即可。
+- 新版同步未提交时，修正精简版格式后重新推送，或在新版 main 手动运行 deploy-oss，lite_sha 填最近一次已发布且仍在精简版 main 顶端的完整 SHA。旧通知不回滚资料。
+- 确需手动解决的变更，应比对来源提交到精简版最新提交的全部差异，核对新版内容，通过验证后同时提交调整和 scripts/lite-source.txt。不要只移动来源指针。
+- 新版已提交但上传失败时，重新运行失败的发布任务，或在新版 main 运行 deploy-oss 并留空 lite_sha 以重新构建发布当前新版。来源提交表示内容已经写入 Git，不代表 OSS 上传成功。

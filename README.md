@@ -39,17 +39,9 @@ Markdown 顶部的 YAML frontmatter 存结构化字段，正文存叙述性说�
 
 ## 同步精简版的内容
 
-[查看上次同步后精简版的改动](https://github.com/yqtfc/yqtfc.github.io/compare/20516f15e17fe0c32c5fd2115d5aa656c493ed76...main)。当前已核对到 2026-12-12 的 `20516f1`。此链接只做比较，两个站点仍各自发布。
-
-| 精简版文件 | 同步到本站时的处理 |
-| --- | --- |
-| `docs/members.md` | 按姓名、照片和个人链接核对身份。保留本站已有 ID，用 `order` 排序。核对完整名单后，缺席者设为 `visible: false`，保留档案。 |
-| `docs/schedule.md` | 按日期、时间和对阵查找 `matches` 条目，已有计划补录赛果时更新原文件。内部德比用 `recordOnly: true`。分别更新 `competition.json` 的榜单和 `pages/schedule.md` 的资料日期。 |
-| `docs/manage-team.md` | 核对 `club.json` 和 `pages/team.md`。缺图用 `null`，不复制原站的 HTML。 |
+精简版 main 成功发布后会通知新版 [deploy-oss](https://github.com/yqtfc/yqt-fc-website/actions/workflows/deploy-oss.yml)。新版按[来源提交](scripts/lite-source.txt)比对赛程、会员、团队资料和人物照片。只有映射内容变更才会校验、提交并发布新版。冲突处理和重试见[维护说明](docs/LITE.md)。
 
 原站编号会复用。例如原站 221 现为李鑫明，本站使用 `221-lxm`，保留张振昌原档案 `221`。欧阳正和钟创伟在原站改为 218 和 223，本站沿用 217 和 222 及对应照片。
-
-每次同步先核对本站独立编辑的字段，尤其是头像、视频和首页推荐。运行 `npm run verify`，检查首页、球队页和赛程页。核对完全部差异后，在同一次提交中把上方比较链接的起点、日期和短版本号更新到本次核对的原站提交。
 
 ## 给维护者和队长
 
@@ -62,8 +54,8 @@ Markdown 顶部的 YAML frontmatter 存结构化字段，正文存叙述性说�
 
 ## 发布与当前边界
 
-- `deploy.yml` 负责检查与打包。球队仓库的 `deploy-oss.yml` 在 main 推送后验证并发布新版到阿里云 OSS 根目录，PR 只跑检查。
-- 精简版的临时发布入口在 Actions → deploy-oss → Run workflow → lite。此操作仅用于已核对的精简版版本。合入精简版补丁后改由其自身仓库发布。
+- `deploy.yml` 负责检查与打包。球队仓库的 `deploy-oss.yml` 在 main 站点文件推送后验证并发布新版到阿里云 OSS 根目录，PR 只跑检查。
+- 精简版由自己的仓库发布到 /lite/。新版工作流不会向该目录上传。
 - 在线后台使用各自的 GitHub 账号。仓库已建立，OAuth 授权入口仍待配置；维护账号需该仓库 Write 权限。真实登录、共享草稿、历史和发布仍需接入联调。
 - `/admin/demo/` 只修改浏览器中的独立副本，用于体验表单与预览；不产生真实 GitHub 草稿或提交历史。
 
