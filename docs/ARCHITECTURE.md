@@ -2,7 +2,7 @@
 
 这份文档面向第一次阅读项目的开发者。先读数据流，再沿页面映射找到源码。具体字段和历史资料口径见 [CONTENT-MODEL.md](./CONTENT-MODEL.md)，后台登录与发布接入见 `docs/CMS.md`。
 
-本文对应 2026-11-03 的最终范围：**后台只维护训练日历、比赛、财务和球员四类高频内容；页面文案直接编辑 Markdown，低频配置直接编辑 JSON。** GitHub 仓库为 [Mario-Kong/yqt-fc-website](https://github.com/Mario-Kong/yqt-fc-website)，线上认证、双人协作和真实发布仍需接入联调。
+本文对应 2026-11-03 的最终范围：**后台只维护训练日历、比赛、财务和球员四类高频内容；页面文案直接编辑 Markdown，低频配置直接编辑 JSON。** GitHub 仓库为 [yqtfc/yqt-fc-website](https://github.com/yqtfc/yqt-fc-website)，官网通过 [OSS 工作流](LITE.md) 发布，后台登录与双人协作另行联调。
 
 ## 1. 项目边界
 

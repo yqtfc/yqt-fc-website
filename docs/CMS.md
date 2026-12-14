@@ -90,7 +90,11 @@ git push
 
 网站域名与授权服务域名可以不同。可将前台放宝塔，也可放 GitHub Pages；GitHub 身份登录不绑定前台托管服务。不要把 OAuth Client Secret 当作 `PUBLIC_CMS_AUTH_URL` 填入。
 
-## 部署开关
+## 官网部署
+
+生产站使用 [yqtfc/yqt-fc-website](https://github.com/yqtfc/yqt-fc-website) 的 `deploy-oss.yml` 发布。直接推送到 main 或合并 PR 后会更新线上新版。精简版单独发布到 `/lite/`，详见[两版发布与同步方案](LITE.md)。
+
+### 其他部署选项
 
 默认 `.github/workflows/deploy.yml` 只检查并上传 `website-dist` 产物；可下载产物覆盖宝塔站点目录。没有配置自动 SSH 上传，不会自动触碰现有服务器。
 

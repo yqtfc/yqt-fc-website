@@ -1,33 +1,95 @@
-# This workflow will do build and deploy to oss.
-
 name: deploy-oss
 on:
   push:
-    branches:
-      - main
-  pull_request:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: 发布版本
+        type: choice
+        options: [main, lite]
+        default: main
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: oss-${{ inputs.target || 'main' }}
+  cancel-in-progress: false
+
 jobs:
   build:
+    if: github.repository == 'yqtfc/yqt-fc-website' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
         with:
-          fetch-depth: 0
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - name: Verify and build main site
+        if: inputs.target != 'lite'
+        env:
+          PUBLIC_CMS_REPO: ${{ github.repository }}
+          PUBLIC_CMS_AUTH_URL: ${{ vars.PUBLIC_CMS_AUTH_URL }}
+          PUBLIC_SITE_URL: https://yqtfc.com
+        run: |
+          npm ci
+          npm run verify
+          test ! -e dist/lite
+          grep -q 'href="/lite/"' dist/index.html
+
+      # Manual bridge until the Lite repository adopts docs/lite.patch.
+      - uses: actions/checkout@v6
+        if: inputs.target == 'lite'
+        with:
+          repository: yqtfc/yqtfc.github.io
+          ref: main
+          path: lite-source
+          persist-credentials: false
+      - name: Build reviewed Lite revision
+        if: inputs.target == 'lite'
+        working-directory: lite-source
+        run: |
+          test "$(git rev-parse HEAD)" = 20516f15e17fe0c32c5fd2115d5aa656c493ed76 || {
+            echo "::error::精简版已更新，请核对源码与发布路径后再操作"
+            exit 1
+          }
+          git apply ../docs/lite.patch
+          npm ci --ignore-scripts
+          npm run docs:build
+          grep -q '切换到新版' docs/.vuepress/dist/index.html
+          grep -q 'href="/lite/schedule.html"' docs/.vuepress/dist/index.html
+          mv docs/.vuepress/dist ../dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oss-site
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: oss-site
+          path: dist
       - uses: manyuanrong/setup-ossutil@v3.0
         with:
           endpoint: oss-cn-shenzhen.aliyuncs.com
           access-key-id: ${{ secrets.ACCESS_KEY_ID }}
           access-key-secret: ${{ secrets.ACCESS_KEY_SECRET }}
-      - name: build docs
+      - name: Upload to OSS
+        env:
+          TARGET: ${{ inputs.target }}
         run: |
-          npm ci
-          npm run build
-          ls ./dist
-      - name: upload to OSS
-        run: |
-          ossutil cp -rf ./dist oss://yiqiti-website/
+          if [ "$TARGET" = lite ]; then
+            ossutil cp -rf ./dist oss://yiqiti-website/lite/
+          else
+            ossutil cp -rf ./dist oss://yiqiti-website/
+          fi

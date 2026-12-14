@@ -2,9 +2,9 @@
 
 Astro + TypeScript + React 重构的球队官网。前台静态构建，后台采用 Sveltia CMS；报名只提供费用说明与联系入口。内容维护有两条等价路径：浏览器表单，或修改 Markdown 后提交 GitHub。
 
-源码仓库：[Mario-Kong/yqt-fc-website](https://github.com/Mario-Kong/yqt-fc-website)。
+源码仓库：[yqtfc/yqt-fc-website](https://github.com/yqtfc/yqt-fc-website)。
 
-新仓库请以**本目录的内容作为根目录**，即根目录直接包含 `package.json`、`src/`、`cms/` 和 `.github/`。原站的 `../docs/` 只作迁移参考，不是新站运行依赖。
+新版在 [yqtfc.com](https://yqtfc.com/)，精简版在 [yqtfc.com/lite/](https://yqtfc.com/lite/)。新版日常维护直接提交到球队仓库。精简版的 Markdown 仍由[精简版仓库](https://github.com/yqtfc/yqtfc.github.io)维护。参见[两版发布与同步方案](docs/LITE.md)。
 
 ## 开始运行
 
@@ -37,11 +37,11 @@ Markdown 顶部的 YAML frontmatter 存结构化字段，正文存叙述性说�
 
 2025 活动日历沿用历史 JSON 档案，71 场训练总数与 70 个可辨识训练日期分开保留。2026 实际次数暂未提供，继续标为待补充；每周计划不会自动变成已完成记录。
 
-## 两站并行期间同步王队的更新
+## 同步精简版的内容
 
-[查看上次同步后原站的改动](https://github.com/yqtfc/yqtfc.github.io/compare/20516f15e17fe0c32c5fd2115d5aa656c493ed76...main)。当前已核对到 2026-12-12 的 `20516f1`。此链接只做比较，两个站点仍各自发布。
+[查看上次同步后精简版的改动](https://github.com/yqtfc/yqtfc.github.io/compare/20516f15e17fe0c32c5fd2115d5aa656c493ed76...main)。当前已核对到 2026-12-12 的 `20516f1`。此链接只做比较，两个站点仍各自发布。
 
-| 原站文件 | 同步到本站时的处理 |
+| 精简版文件 | 同步到本站时的处理 |
 | --- | --- |
 | `docs/members.md` | 按姓名、照片和个人链接核对身份。保留本站已有 ID，用 `order` 排序。核对完整名单后，缺席者设为 `visible: false`，保留档案。 |
 | `docs/schedule.md` | 按日期、时间和对阵查找 `matches` 条目，已有计划补录赛果时更新原文件。内部德比用 `recordOnly: true`。分别更新 `competition.json` 的榜单和 `pages/schedule.md` 的资料日期。 |
@@ -62,9 +62,8 @@ Markdown 顶部的 YAML frontmatter 存结构化字段，正文存叙述性说�
 
 ## 发布与当前边界
 
-- `dist/` 可直接上传宝塔/Nginx。服务器只需提供静态文件，不需要运行 Node 服务。
-- `.github/workflows/deploy.yml` 在 main push、PR 和手动触发时检查并构建；默认只生成下载产物，不改现有云服务器。
-- 后续选择 GitHub Pages 后，设置 Pages 为 GitHub Actions，再设置仓库变量 `DEPLOY_PAGES=true`。本版使用根路径，需自定义域名或 `用户名.github.io` 根站点；普通 `/仓库名/` 子路径尚未适配。
+- `deploy.yml` 负责检查与打包。球队仓库的 `deploy-oss.yml` 在 main 推送后验证并发布新版到阿里云 OSS 根目录，PR 只跑检查。
+- 精简版的临时发布入口在 Actions → deploy-oss → Run workflow → lite。此操作仅用于已核对的精简版版本。合入精简版补丁后改由其自身仓库发布。
 - 在线后台使用各自的 GitHub 账号。仓库已建立，OAuth 授权入口仍待配置；维护账号需该仓库 Write 权限。真实登录、共享草稿、历史和发布仍需接入联调。
 - `/admin/demo/` 只修改浏览器中的独立副本，用于体验表单与预览；不产生真实 GitHub 草稿或提交历史。
 
