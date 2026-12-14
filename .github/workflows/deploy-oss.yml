@@ -1,0 +1,33 @@
+# This workflow will do build and deploy to oss.
+
+name: deploy-oss
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - uses: manyuanrong/setup-ossutil@v3.0
+        with:
+          endpoint: oss-cn-shenzhen.aliyuncs.com
+          access-key-id: ${{ secrets.ACCESS_KEY_ID }}
+          access-key-secret: ${{ secrets.ACCESS_KEY_SECRET }}
+      - name: build docs
+        run: |
+          npm ci
+          npm run docs:build
+          ls ./dist
+      - name: upload to OSS
+        run: |
+          ossutil cp -rf ./dist oss://yiqiti-website/
