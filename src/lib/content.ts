@@ -20,13 +20,14 @@ export type Match = {
   competition: string;
   home: string;
   away: string;
+  additionalTeams?: string[];
   venue: string;
   score: string | null;
   outcome: string | null;
   note: string;
   noteHtml?: string;
   videos: { url: string }[];
-  status: 'planned' | 'completed' | 'cancelled' | 'missing-result';
+  status: 'planned' | 'postponed' | 'tentative' | 'completed' | 'cancelled' | 'missing-result';
 };
 export type FinanceRow = { label: string; cents: number | null; note?: string };
 export type FinanceReport = {

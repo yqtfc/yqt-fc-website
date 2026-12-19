@@ -1,6 +1,13 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  renameSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs';
 import { isDeepStrictEqual as equal } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import { readMarkdown, markdownFile } from './content-files.mjs';
@@ -57,24 +64,46 @@ export function roster(local, before, after) {
   });
 }
 
+// 已移除的计划只允许归档精简版原样发布过的占位记录。
+// 已有结果、视频、说明或新版独立编辑时，需要人工确认。
+function canArchive(current, prev) {
+  if (
+    !current ||
+    !['planned', 'tentative', 'postponed', 'missing-result', 'cancelled'].includes(prev.status)
+  )
+    return false;
+  if (prev.score || prev.videos.length || (prev.body && !/^(?:⌛️?\s*)?未开始$/.test(prev.body)))
+    return false;
+  return equal({ ourSide: 'home', ...current }, { ...prev, id: current.id });
+}
+
 export function fixtures(local, before, after) {
   const existing = index(local, matchKey, '新版比赛');
   const old = index(before, matchKey, '原比赛');
   const incoming = index(after, matchKey, '新比赛');
   const ids = new Set(local.map((m) => m.id));
-  for (const key of old.keys()) assert(incoming.has(key), '比赛被移除或改期，请核对 ' + key);
-  return after.map((m) => {
+  const withdrawn = [];
+  for (const [key, prev] of old) {
+    if (incoming.has(key)) continue;
+    const current = existing.get(key);
+    assert(canArchive(current, prev), '比赛被移除或改期，已有记录或独立修改，请核对 ' + key);
+    withdrawn.push(current);
+    ids.delete(current.id);
+  }
+  const active = after.map((m) => {
     const key = matchKey(m),
       prev = old.get(key),
       current = existing.get(key);
     if (!prev) {
       assert(!current, '新版已存在相同比赛 ' + key);
-      const id = ids.has(m.date) ? m.date + '-' + m.time.replace(':', '') : m.date;
-      assert(!ids.has(id), '比赛编号冲突 ' + key);
+      const stem = m.date + '-' + m.time.replace(':', '').replace('待定', 'tbd');
+      let id = ids.has(m.date) ? stem : m.date;
+      for (let n = 2; ids.has(id); n++) id = stem + '-' + n;
       ids.add(id);
       return { ...m, id };
     }
     assert(current, '新版比赛缺失 ' + key);
+    assert(!prev.score || m.score, '已有比分被清空，请核对 ' + key);
     const item = merge(current, prev, m, [
       'venue',
       'competition',
@@ -96,8 +125,8 @@ export function fixtures(local, before, after) {
     }
     return item;
   });
+  return { active, withdrawn };
 }
-
 function staff(local, before, after) {
   const old = index(before, byName, '原团队'),
     current = index(local, byName, '新版团队');
@@ -175,9 +204,33 @@ export function sync(repo, sha) {
   const [a, b] = pair('schedule', schedule);
   assert.equal(a.season, b.season, '跨赛季请先核对归档');
   const matches = 'src/content/matches';
-  update(matches, fixtures(collection(matches), a.matches, b.matches));
+  const { active, withdrawn } = fixtures(collection(matches), a.matches, b.matches);
+  const archives = new Map();
+  for (const item of withdrawn) {
+    assert(/^[\w-]+$/.test(item.id), '归档编号无效');
+    const file = matches + '/' + item.id + '.md';
+    const dest = 'archive/lite-matches/' + sha + '/' + item.id + '.md';
+    assert(!existsSync(dest) && equal(readMarkdown(file), item), '归档冲突 ' + file);
+    archives.set(file, dest);
+  }
+  update(matches, active);
   const page = 'src/content/pages/schedule.md',
     data = readMarkdown(page);
+  // 精简版表头有时仍是上次手填的日期。页面显示实际赛程修改日，赛果仍以原表为准。
+  for (const [entry, id] of [
+    [a, base],
+    [b, sha],
+  ]) {
+    const modified = git('log', '-1', '--format=%ct', id, '--', 'docs/schedule.md')
+      .toString()
+      .trim();
+    assert(/^\d+$/.test(modified), '未找到赛程修改时间');
+    const [y, m, d] = new Date(Number(modified) * 1000 + 8 * 3600 * 1000)
+      .toISOString()
+      .slice(0, 10)
+      .split('-');
+    entry.updatedThrough = y + ' 年 ' + Number(m) + ' 月 ' + Number(d) + ' 日';
+  }
   save(page, merge(data, a, b, ['updatedThrough']), data);
   const board = 'src/data/competition.json',
     competition = json(board);
@@ -224,9 +277,14 @@ export function sync(repo, sha) {
   if (diff.includes('docs/finance.md'))
     console.warn('::warning::财务数据需人工核对，新版财务未变更');
   console.log('Lite ' + sha + ' / ' + b.matches.length + ' 场比赛 / ' + after.length + ' 名会员');
-  if (!writes.size) {
+  if (!writes.size && !archives.size) {
     console.log('没有需同步的字段，跳过提交和发布');
     return;
+  }
+  for (const [file, dest] of archives) {
+    mkdirSync('archive/lite-matches/' + sha, { recursive: true });
+    console.log('归档 ' + file + ' → ' + dest);
+    renameSync(file, dest);
   }
   writes.set(marker, sha + '\n');
   for (const [file, value] of writes) {

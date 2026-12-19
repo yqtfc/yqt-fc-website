@@ -126,10 +126,16 @@ export function registerPreviews(CMS, config) {
             'strong',
             {},
             d.score ||
-              { planned: '待开赛', cancelled: '已取消', 'missing-result': '待补录' }[d.status] ||
+              {
+                planned: '待开赛',
+                postponed: '已延期',
+                tentative: '待确认',
+                cancelled: '已取消',
+                'missing-result': '待补录',
+              }[d.status] ||
               '待补录',
           ),
-          h('h2', {}, d.away),
+          h('h2', {}, [d.away, ...(d.additionalTeams ?? [])].join(' vs ')),
         ),
         paragraph(d.venue),
         paragraph(d.note),

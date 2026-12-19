@@ -1139,6 +1139,13 @@
     font-weight: 700;
     font-size: 16px;
   }
+  .fixture-team.multi-team {
+    grid-column: 2 / 4;
+    overflow-wrap: anywhere;
+  }
+  .selected-event strong {
+    flex-shrink: 0;
+  }
   .fixture-team.away {
     text-align: right;
   }

@@ -90,6 +90,9 @@ jobs:
         run: |
           git add -- src/content/{matches,players} src/content/pages/{team,schedule}.md \
             src/data/{club,competition}.json public/media/{coachs,members} scripts/lite-source.txt
+          if [[ -d "archive/lite-matches/$LITE_SHA" ]]; then
+            git add -- "archive/lite-matches/$LITE_SHA"
+          fi
           git diff --cached --stat >> "$GITHUB_STEP_SUMMARY"
           git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
             commit -m "同步精简版内容 yqtfc/yqtfc.github.io@$LITE_SHA"

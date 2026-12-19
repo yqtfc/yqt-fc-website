@@ -7,6 +7,18 @@ const weekday = (date: string) =>
     new Date(`${date}T12:00:00+08:00`),
   );
 const shortDate = (date: string) => date.slice(5).replace('-', '.');
+const statusLabel = {
+  planned: '待开赛',
+  completed: '已完赛',
+  cancelled: '已取消',
+  postponed: '已延期',
+  tentative: '待确认',
+  'missing-result': '结果待补录',
+};
+const opponents = (match: Match) => [match.away, ...(match.additionalTeams ?? [])].join(' vs ');
+const matchup = (match: Match) => [match.home, opponents(match)].join(' vs ');
+const result = (match: Match) => match.score || statusLabel[match.status];
+
 export default function ScheduleExplorer({
   matches,
   updatedThrough,
@@ -24,7 +36,7 @@ export default function ScheduleExplorer({
   const [year, monthNumber] = calendarMonth.split('-').map(Number);
   const offset = (new Date(year, monthNumber - 1, 1).getDay() + 6) % 7;
   const days = new Date(year, monthNumber, 0).getDate();
-  const selectedMatch = matches.find(
+  const selectedMatches = matches.filter(
     (match) => match.date === selected && match.date.startsWith(calendarMonth),
   );
   function moveMonth(direction: number) {
@@ -105,19 +117,30 @@ export default function ScheduleExplorer({
             ))}
             {Array.from({ length: days }, (_, i) => {
               const date = `${calendarMonth}-${String(i + 1).padStart(2, '0')}`;
-              const match = matches.find((m) => m.date === date);
+              const daily = matches.filter((m) => m.date === date);
+              const match = daily[0];
               return match ? (
                 <button
                   key={date}
                   className={`calendar-day has-match ${selected === date ? 'selected' : ''}`}
                   aria-pressed={selected === date}
-                  aria-label={`${monthNumber}月${i + 1}日，对阵${match.away}，点击查看详情`}
+                  aria-label={`${monthNumber}月${i + 1}日，${daily.map((m) => matchup(m) + ' ' + result(m)).join('，')}，点击查看详情`}
                   onClick={() => setSelected(date)}
                 >
                   <span>{i + 1}</span>
                   <span className="calendar-event">
-                    {match.away}
-                    <small>{match.time}</small>
+                    {daily.length > 1
+                      ? daily.length + ' 场比赛'
+                      : match.additionalTeams?.length
+                        ? '多队赛'
+                        : match.away}
+                    <small>
+                      {daily.length > 1
+                        ? '查看详情'
+                        : match.status === 'planned'
+                          ? match.time
+                          : result(match)}
+                    </small>
                   </span>
                 </button>
               ) : (
@@ -130,18 +153,18 @@ export default function ScheduleExplorer({
               <div className="calendar-day empty" key={`end-${i}`} aria-hidden="true" />
             ))}
           </div>
-          {selectedMatch ? (
-            <div className="selected-event" aria-live="polite">
-              <div>
-                <h3>
-                  {selectedMatch.home} vs {selectedMatch.away}
-                </h3>
-                <p>
-                  {selectedMatch.competition} · {selectedMatch.time} · {selectedMatch.venue}
-                </p>
+          {selectedMatches.length ? (
+            selectedMatches.map((selectedMatch) => (
+              <div key={selectedMatch.id} className="selected-event" aria-live="polite">
+                <div>
+                  <h3>{matchup(selectedMatch)}</h3>
+                  <p>
+                    {selectedMatch.competition} · {selectedMatch.time} · {selectedMatch.venue}
+                  </p>
+                </div>
+                <strong>{result(selectedMatch)}</strong>
               </div>
-              <strong>{selectedMatch.score || '待更新'}</strong>
-            </div>
+            ))
           ) : (
             <p className="section-note" aria-live="polite">
               {filtered.length
@@ -167,32 +190,43 @@ function Fixture({ match }: { match: Match }) {
           {weekday(match.date)} · {match.time}
         </span>
       </div>
-      <div className="fixture-team">
-        {match.home}
-        <small>{match.competition}</small>
-      </div>
-      <div className={`fixture-score ${!match.score ? 'pending' : ''}`}>
-        {match.score ||
-          (match.status === 'planned'
-            ? '待开赛'
-            : match.status === 'cancelled'
-              ? '已取消'
-              : '结果待补录')}
-      </div>
-      <div className="fixture-team away">
-        {match.away}
-        <small>{match.venue}</small>
-      </div>
+      {match.additionalTeams?.length ? (
+        <>
+          <div className="fixture-team multi-team">
+            {matchup(match)}
+            <small>
+              {match.competition} · {match.venue}
+            </small>
+          </div>
+          <div className="fixture-score pending">{result(match)}</div>
+        </>
+      ) : (
+        <>
+          <div className="fixture-team">
+            {match.home}
+            <small>{match.competition}</small>
+          </div>
+          <div className={`fixture-score ${!match.score ? 'pending' : ''}`}>{result(match)}</div>
+          <div className="fixture-team away">
+            {match.away}
+            <small>{match.venue}</small>
+          </div>
+        </>
+      )}
       <span
         className={`outcome ${match.outcome === '胜' ? 'win' : match.outcome === '负' ? 'loss' : ''}`}
       >
-        {match.score
-          ? match.outcome
-          : match.status === 'planned'
-            ? '计划'
-            : match.status === 'cancelled'
-              ? '取消'
-              : '待补录'}
+        {match.additionalTeams?.length
+          ? '多队赛'
+          : match.outcome ||
+            {
+              planned: '计划',
+              cancelled: '取消',
+              postponed: '延期',
+              tentative: '待定',
+              'missing-result': '待补录',
+              completed: '完赛',
+            }[match.status]}
       </span>
       {(hasReport || match.videos.length > 0) && (
         <div className="fixture-more">

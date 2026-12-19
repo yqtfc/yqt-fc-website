@@ -134,6 +134,10 @@ export function normalizeEntry(collection, name, input) {
     d.videos ??= [];
     d.recordOnly ??= false;
     d.score = d.score?.trim() || null;
+    if (d.additionalTeams?.length) {
+      requireValue(!d.score, '多队赛果请按实际对阵逐场录入');
+      d.recordOnly = true;
+    }
     d.outcome = null;
     if (d.score) {
       requireValue(d.status === 'completed', '请将比赛状态设为已完成后填写比分');

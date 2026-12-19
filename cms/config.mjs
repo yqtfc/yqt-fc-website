@@ -120,6 +120,13 @@ export const collections = [
       text('competition', '赛事名称'),
       text('home', '主队', { default: '一起踢 FC' }),
       text('away', '对手名称', { required: true }),
+      {
+        name: 'additionalTeams',
+        label: '多队赛的其他参赛队',
+        widget: 'list',
+        required: false,
+        field: text('team', '队名', { required: true }),
+      },
       text('venue', '比赛地点'),
       select(
         'ourSide',
@@ -137,6 +144,8 @@ export const collections = [
           { label: '已确认计划', value: 'planned' },
           { label: '已完成', value: 'completed' },
           { label: '已取消', value: 'cancelled' },
+          { label: '已延期', value: 'postponed' },
+          { label: '待确认', value: 'tentative' },
           { label: '历史结果待补录', value: 'missing-result' },
         ],
         { default: 'planned' },

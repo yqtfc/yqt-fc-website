@@ -65,21 +65,10 @@ export function members(md) {
   index(people, (p) => p.name, '会员姓名');
   return people;
 }
-function match(row, year, through, refs) {
-  const [when, competition, teams, venue, result] = row;
-  const stamp = when.match(/^(\d{1,2})-(\d{1,2})\s*(?:[（(][^）)]+[）)])?\s*(\d{1,2}):([0-5]\d)$/);
-  assert(stamp && +stamp[3] < 24, '无法识别比赛时间 ' + when);
-  const date = [year, pad(stamp[1]), pad(stamp[2])].join('-');
-  const time = pad(stamp[3]) + ':' + stamp[4];
-  const sides = plain(teams).split(/\s*vs\.?\s*/i);
-  assert(
-    sides.length === 2 && sides.every(Boolean) && sides.some((s) => s.includes('一起踢')),
-    date + ' 对阵不明确',
-  );
-  const [home, away] = sides;
-  const recordOnly = sides.every((s) => s.includes('一起踢')) || competition.includes('德比战');
+// 只把已知状态符号当作装饰，比分、标点和备注保留原文。
+function parseResult(result, date, through, refs) {
   const videos = [];
-  let body = plain(result)
+  let body = plain(result || '待定')
     .replace(/\[([^\]]*)\](?:\[([^\]]+)\]|\(([^)]+)\))/g, (_, label, id, url) => {
       videos.push({
         label: label.replace('📺', '').trim() || '比赛片段',
@@ -89,39 +78,177 @@ function match(row, year, through, refs) {
     })
     .trim();
   assert(!/[[\]\x60\\]/.test(body), date + ' 无法识别比赛备注或视频');
-  const m = body.match(/^(\d+)(\(\d+\))?\s*[-:：–]\s*(\d+)(\(\d+\))?(?!\d)/);
-  let status,
-    score = null;
+  const value = body
+    .replace(/[❌❎✖🚫⏳⌛🕒✅🟢🟡🔴📅⚽\uFE0F]/gu, '')
+    .trim()
+    .replace(/[０-９]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 65248))
+    .replaceAll('（', '(')
+    .replaceAll('）', ')');
+  const m = value.match(
+    /^(?:完赛|已结束|全场|FT)?\s*(\d{1,2})\s*(\(\d+\))?\s*[-:：–—－]\s*(\d{1,2})\s*(\(\d+\))?(?!\d)/i,
+  );
   if (m) {
-    status = 'completed';
-    score = m[1] + (m[2] ? ' ' + m[2] : '') + ' : ' + m[3] + (m[4] ? ' ' + m[4] : '');
-  } else if (/^(?:⌛️?\s*)?未开始$/.test(body)) {
+    assert(!/取消|延期|推迟|未开始/.test(value), date + ' 状态和比分冲突');
+    const score = m[1] + (m[2] ? ' ' + m[2] : '') + ' : ' + m[3] + (m[4] ? ' ' + m[4] : '');
+    return { status: 'completed', score, body, videos };
+  }
+  const state = value
+    .split(/[;；,，。！!(]/, 1)[0]
+    .trim()
+    .replace(/\s+/g, '');
+  let status;
+  if (/^(?:已)?(?:取消|取消比赛|比赛取消|作废)$|^cancel(?:led|ed)$/i.test(state))
+    status = 'cancelled';
+  else if (/^(?:已)?(?:延期|推迟|延后|改期|暂缓|延期举行|待改期|postponed)$/i.test(state))
+    status = 'postponed';
+  else if (/^(?:待定|待确认|时间待定|暂定|TBD|[-—]+)$/i.test(state)) status = 'tentative';
+  else if (/^(?:未开始|未开赛|待开赛|未进行|计划中|即将开始|已确认|scheduled)$/i.test(state))
     status = date < through ? 'missing-result' : 'planned';
-    if (status === 'planned') body = '';
-  } else if (/^(?:已)?取消$/.test(body)) status = 'cancelled';
-  else throw Error(date + ' 无法识别赛果');
+  else if (/^(?:待补录|结果待补录|已结束|完赛|已完赛|赛果待更新)$/.test(state))
+    status = 'missing-result';
+  else throw Error(date + ' 无法识别赛果，请检查状态、比分或备注');
+  if (state === value.replace(/\s+/g, '') && status !== 'missing-result') body = '';
+  return { status, score: null, body, videos };
+}
+
+function match(row, year, through, refs) {
+  const [when, competition, teams, venue, result] = row;
+  const stamp = when
+    .trim()
+    .match(
+      /^(?:(\d{4})[-./年])?(\d{1,2})[-./月](\d{1,2})日?\s*(?:[（(]?(?:周|星期|礼拜)[日天一二三四五六][）)]?)?\s*(?:(\d{1,2})[:：]([0-5]\d)|时间待定|待定|TBD)?$/i,
+    );
+  assert(
+    stamp && (!stamp[1] || stamp[1] === year) && (!stamp[4] || +stamp[4] < 24),
+    '无法识别比赛时间 ' + when,
+  );
+  const date = [year, pad(stamp[2]), pad(stamp[3])].join('-');
+  const time = stamp[4] ? pad(stamp[4]) + ':' + stamp[5] : '待定';
+  const sides = plain(teams).split(/\s*(?:vs\.?|对阵|🆚|⚔️?)\s*/iu);
+  assert(
+    sides.length >= 2 &&
+      sides.every(Boolean) &&
+      sides.some((s) => s.includes('一起踢')) &&
+      new Set(sides).size === sides.length,
+    date + ' 对阵不明确',
+  );
+  const [home, away, ...additionalTeams] = sides;
+  const recordOnly =
+    additionalTeams.length > 0 ||
+    sides.every((s) => s.includes('一起踢')) ||
+    competition.includes('德比战');
+  const parsed = parseResult(result, date, through, refs);
+  assert(!additionalTeams.length || !parsed.score, date + ' 多队赛果需按实际对阵逐场填写');
   const data = normalizeDocument('matches', date, {
     id: date,
     date,
     time,
     home,
     away,
-    venue: plain(venue),
-    competition: plain(competition).replace(/（([^）]+)人制$/, '（$1人制）'),
+    ...(additionalTeams.length ? { additionalTeams } : {}),
+    venue: plain(venue || '场地待确认'),
+    competition: plain(competition || '比赛').replace(/（([^）]+)人制$/, '（$1人制）'),
     ourSide: home.includes('一起踢') ? 'home' : 'away',
     recordOnly,
-    status,
-    score,
-    body,
-    videos,
+    ...parsed,
   });
-  const verdict = body.match(/[（(]([胜负平])[）)]/)?.[1];
+  const verdict = data.body.match(/[（(]([胜负平])[）)]/)?.[1];
   assert(!verdict || recordOnly || verdict === data.outcome, date + ' 比分与胜负矛盾');
   return data;
 }
-export const matchKey = (m) => [m.date, m.time, m.home, m.away].join('|');
+
+export const matchKey = (m) =>
+  [m.date, m.time, m.home, m.away, ...(m.additionalTeams ?? [])].join('|');
+
+function cells(line) {
+  return line
+    .trim()
+    .replace(/^\||\|$/g, '')
+    .split('|')
+    .map((s) =>
+      s
+        .replaceAll('**', '')
+        .replace(/<br\s*\/?>/gi, ' ')
+        .trim(),
+    );
+}
+// 按表头定位，允许时间独立成列、调整顺序和省略两侧竖线。
+// 识别出日期但找不到表头时必须报错，以免误把漏读当成撤下场次。
+function parseTables(md, year, through, refs) {
+  const lines = md.split('\n'),
+    matches = [],
+    seen = new Map();
+  let header;
+  for (const [i, line] of lines.entries()) {
+    try {
+      if (!line.includes('|')) {
+        header = null;
+        assert(
+          !/^\s*(?:\d{4}[-./年])?\d{1,2}[-./月]\d{1,2}\s*[（(]?(?:周|星期)/.test(line),
+          '赛程行缺少分隔符',
+        );
+        continue;
+      }
+      const parts = cells(line);
+      if (
+        parts.some((s) => /日期|比赛日/.test(s)) &&
+        parts.some((s) => /对阵|对战|主队|双方|球队/.test(s))
+      ) {
+        const pos = (re) => parts.findIndex((s) => re.test(s));
+        header = {
+          count: parts.length,
+          date: pos(/日期|比赛日/),
+          time: pos(/^(?:开球|比赛)?时间$/),
+          competition: pos(/赛事|比赛类型|类型|赛制/),
+          teams: pos(/对阵|对战|主队|双方|球队/),
+          venue: pos(/场地|地点|球场/),
+          result: pos(/状态|结果|比分|赛果/),
+        };
+        assert(
+          [header.date, header.competition, header.teams, header.venue, header.result].every(
+            (n) => n >= 0,
+          ),
+          '赛程表头缺少必要列',
+        );
+        assert(parts.length === (header.time >= 0 ? 6 : 5), '存在未匹配的赛程列');
+        continue;
+      }
+      if (!header) {
+        assert(
+          !parts.some((s) => /^(?:\d{4}[-./年])?\d{1,2}[-./月]\d{1,2}(?:日|\s|[（(]|$)/.test(s)) ||
+            parts.length >= 8,
+          '赛程数据找不到对应表头',
+        );
+        continue;
+      }
+      if (parts.every((s) => /^:?-+:?$/.test(s))) continue;
+      assert(parts.length === header.count, '赛程列数与表头不同');
+      const when = [parts[header.date], parts[header.time]].filter(Boolean).join(' ');
+      const item = match(
+        [
+          when,
+          parts[header.competition],
+          parts[header.teams],
+          parts[header.venue],
+          parts[header.result],
+        ],
+        year,
+        through,
+        refs,
+      );
+      const key = matchKey(item);
+      assert(!seen.has(key), '与第 ' + seen.get(key) + ' 行比赛重复');
+      seen.set(key, i + 1);
+      matches.push(item);
+    } catch (e) {
+      throw new Error('docs/schedule.md 第 ' + (i + 1) + ' 行，' + e.message, { cause: e });
+    }
+  }
+  assert(matches.length, '未找到比赛表，保留原有赛程');
+  return matches;
+}
 export function schedule(text) {
-  const md = text.replace(/<!--[\s\S]*?-->/g, '').replaceAll('\r', '');
+  const md = text.replace(/<!--[\s\S]*?-->/g, (s) => s.replace(/[^\n]/g, '')).replaceAll('\r', '');
   const stamp = md.match(/最近更新时间[：:]\s*((\d{4})\s*年\s*(\d+)\s*月\s*(\d+)\s*日)/);
   const year = md.match(/^# .*?(\d{4})\s*赛季/m)?.[1];
   assert(stamp && year, '无法识别赛季或更新日期');
@@ -130,18 +257,7 @@ export function schedule(text) {
   const refs = new Map(
     [...md.matchAll(/^\[([^\]]+)\]:\s*(\S+)/gm)].map(([, id, url]) => [id, url]),
   );
-  const matches = [];
-  for (const block of md.matchAll(
-    /^\|\s*日期[^\n]*(?:对阵|主队 vs 客队)[^\n]*\n[| :\-]+\n((?:\|[^\n]+(?:\n|$))+)/gm,
-  )) {
-    for (const r of rows(block[1], 5)) matches.push(match(r, year, through, refs));
-  }
-  index(matches, matchKey, '比赛');
-  assert(
-    matches.length ===
-      md.split('\n').filter((line) => /^\s*\|\s*\d{1,2}-\d{1,2}/.test(line)).length,
-    '存在未识别的比赛行',
-  );
+  const matches = parseTables(md, year, through, refs);
   const board = md.match(
     /^### .*?积分榜.*?[（(]([^）)]+)[）)].*\n\s*\|\s*排名[^\n]+\n[| :\-]+\n((?:\|[^\n]+(?:\n|$))+)/m,
   );
