@@ -190,29 +190,18 @@ function Fixture({ match }: { match: Match }) {
           {weekday(match.date)} · {match.time}
         </span>
       </div>
-      {match.additionalTeams?.length ? (
-        <>
-          <div className="fixture-team multi-team">
-            {matchup(match)}
-            <small>
-              {match.competition} · {match.venue}
-            </small>
-          </div>
-          <div className="fixture-score pending">{result(match)}</div>
-        </>
-      ) : (
-        <>
-          <div className="fixture-team">
-            {match.home}
-            <small>{match.competition}</small>
-          </div>
-          <div className={`fixture-score ${!match.score ? 'pending' : ''}`}>{result(match)}</div>
-          <div className="fixture-team away">
-            {match.away}
-            <small>{match.venue}</small>
-          </div>
-        </>
-      )}
+      <div className="fixture-team">
+        {match.home}
+        <small>{match.competition}</small>
+      </div>
+      <div className={`fixture-score ${!match.score ? 'pending' : ''}`}>{result(match)}</div>
+      <div className="fixture-team away">
+        {match.away}
+        {match.additionalTeams?.map((team) => (
+          <div key={team}>{team}</div>
+        ))}
+        <small>{match.venue}</small>
+      </div>
       <span
         className={`outcome ${match.outcome === '胜' ? 'win' : match.outcome === '负' ? 'loss' : ''}`}
       >
